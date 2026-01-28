@@ -1,6 +1,6 @@
 # Инициализация моделей
 CREATE_ADS_TABLE = """
-                CREATE TABLE IF NOT EXISTS stores (
+                CREATE TABLE IF NOT EXISTS ads (
                     id INTEGER PRIMARY KEY,
                     early_access BOOLEAN NOT NULL,
                     area TEXT NOT NULL,

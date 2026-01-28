@@ -15,12 +15,12 @@ from openpyxl.styles.builtins import title
 from pydantic import ValidationError
 from requests.cookies import RequestsCookieJar
 
-from common_data import HEADERS
+from app.parser.common_data import HEADERS
 from app.storage.db_service import SQLiteDBHandler
 from app.utils.logger import logger
 from app.utils.utilits import save_to_pretty_json
 from config import ParsingConfig, Proxy, load_config, ROOT_DIR
-from get_cookies import get_cookies
+from app.parser.get_cookies import get_cookies
 from app.notifier.tg_sender import SendAdToTg
 
 
@@ -152,8 +152,7 @@ class Parse:
                     logger.info("Все попытки были неуспешными")
                     return None
 
-    @staticmethod
-    def interleave_urls(avito_urls: list[str], cian_urls: list[str]) -> list[str]:
+    def interleave_urls(self, avito_urls: list[str], cian_urls: list[str]) -> list[str]:
         url_list = []
 
         for avito, cian in zip_longest(avito_urls, cian_urls):
@@ -164,50 +163,27 @@ class Parse:
 
         return url_list
 
-    def parse(self):
-        avito_urls, cian_urls = [], []
-        for url in self.config.avito_urls:
-            avito_urls.append(url)
-            avito_urls.append(self.get_next_page_url(url=url))
-        for url in self.config.cian_urls:
-            cian_urls.append(url)
-            cian_urls.append(self.get_next_page_url(url=url))
+    def parse(self, url) -> Dict[str, Any] | None:
+        html_code = self.fetch_data(url=url, retries=self.config.max_count_of_retry)
 
-        url_list = self.interleave_urls(avito_urls, cian_urls)
-        ads_in_link = []
-        for _index, url in enumerate(url_list):
-            html_code = self.fetch_data(url=url, retries=self.config.max_count_of_retry)
-
-            if not html_code:
-                logger.warning(
-                    f"Не удалось получить HTML для {url}, пробую заново через {self.config.pause_between_links} сек.")
-                time.sleep(self.config.pause_between_links)
-                continue
-
-            if 'avito.ru' in url:
-                data_from_page = self.find_json_on_avito(html_code=html_code)
-                save_to_pretty_json(json_data=data_from_page, file_name="avito_clean_ru.json", path=ROOT_DIR)
-            elif 'cian.ru' in url:
-                data_from_page = self.find_json_on_cian(html_code=html_code)
-            else:
-                raise ValueError('Некорректный URL')
-
-
-
-            logger.info(f"Пауза {self.config.pause_between_links} сек.")
+        if not html_code:
+            logger.warning(
+                f"Не удалось получить HTML для {url}, пробую заново через {self.config.pause_between_links} сек.")
             time.sleep(self.config.pause_between_links)
+            return None
 
-        if ads_in_link:
-            logger.info(f"Сохраняю {len(ads_in_link)} объявлений")
-            logger.warning('Объявления пока не сохраняются!')
+        if 'avito.ru' in url:
+            data_from_page = self.find_json_on_avito(html_code=html_code)
+            save_to_pretty_json(json_data=data_from_page, file_name="avito_clean_ru.json", path=ROOT_DIR)
+            return data_from_page
+
+        elif 'cian.ru' in url:
+            data_from_page = self.find_json_on_cian(html_code=html_code)
+            save_to_pretty_json(json_data=data_from_page, file_name="cian_clean_ru.json", path=ROOT_DIR)
+            return data_from_page
+
         else:
-            logger.info("Сохранять нечего")
-
-        logger.info(f"Хорошие запросы: {self.good_request_count}шт, плохие: {self.bad_request_count}шт")
-
-        if self.config.one_time_start and self.tg_handler:
-            self.tg_handler.send_to_tg(msg="Парсинг и Циан завершён. Все ссылки обработаны")
-            self.stop_event = True
+            raise ValueError('Некорректный URL')
 
     @staticmethod
     def find_json_on_avito(html_code, data_type: str = "mime") -> dict:
@@ -259,6 +235,7 @@ class Parse:
                     'cost': ad['priceDetailed']['value'],
                     'link': f"https://www.avito.ru{ad['urlPath']}",
                     'publication_time': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                    'site': "Avito"
                 }
             return ad_data
         except Exception as err:
@@ -312,6 +289,7 @@ class Parse:
                     'cost': cost,
                     'link': link,
                     'publication_time': publication_time,
+                    'site': "Cian"
                 }
             except Exception as err:
                 logger.error("Ошибка при попытке получить данные с блока объявления", err)
@@ -438,7 +416,7 @@ if __name__ == "__main__":
     while True:
         try:
             parser = Parse(config, HEADERS)
-            parser.parse()
+            parser.parse(config.avito_urls[0])
 
             if config.one_time_start:
                 logger.info("Парсинг завершен т.к. включён one_time_start в настройках")
