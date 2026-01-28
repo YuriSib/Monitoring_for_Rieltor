@@ -6,22 +6,25 @@ import re
 import time
 from urllib.parse import unquote, urlparse, parse_qs, urlencode, urlunparse
 from datetime import datetime, timedelta
+from typing import Dict, Any, List
+from itertools import zip_longest
 
 from bs4 import BeautifulSoup
 from curl_cffi import requests
+from openpyxl.styles.builtins import title
 from pydantic import ValidationError
 from requests.cookies import RequestsCookieJar
 
-from common_data import AVITO_HEADERS
+from common_data import HEADERS
 from app.storage.db_service import SQLiteDBHandler
-from app.logger import logger
-from config import ParsingConfig, Proxy, load_config
+from app.utils.logger import logger
+from app.utils.utilits import save_to_pretty_json
+from config import ParsingConfig, Proxy, load_config, ROOT_DIR
 from get_cookies import get_cookies
-from app.storage.models import ItemsResponse, Item
 from app.notifier.tg_sender import SendAdToTg
 
 
-class AvitoParse:
+class Parse:
     def __init__(
             self,
             config: ParsingConfig,
@@ -45,7 +48,7 @@ class AvitoParse:
             return SendAdToTg(bot_token=self.config.tg_token, chat_id=self.config.tg_chat_id)
         return None
 
-    def _send_to_tg(self, ads: list[Item]) -> None:
+    def _send_to_tg(self, ads: list) -> None:
         """Отправит уведомление в ТГ, если в настройках есть данные бота и чата"""
         for ad in ads:
             self.tg_handler.send_to_tg(ad=ad)
@@ -149,67 +152,69 @@ class AvitoParse:
                     logger.info("Все попытки были неуспешными")
                     return None
 
+    @staticmethod
+    def interleave_urls(avito_urls: list[str], cian_urls: list[str]) -> list[str]:
+        url_list = []
+
+        for avito, cian in zip_longest(avito_urls, cian_urls):
+            if avito:
+                url_list.append(avito)
+            if cian:
+                url_list.append(cian)
+
+        return url_list
+
     def parse(self):
-        for _index, url in enumerate(self.config.avito_urls):
-            ads_in_link = []
-            for i in range(0, self.config.count):
-                if self.stop_event and self.stop_event.is_set():
-                    return
+        avito_urls, cian_urls = [], []
+        for url in self.config.avito_urls:
+            avito_urls.append(url)
+            avito_urls.append(self.get_next_page_url(url=url))
+        for url in self.config.cian_urls:
+            cian_urls.append(url)
+            cian_urls.append(self.get_next_page_url(url=url))
 
-                html_code = self.fetch_data(url=url, retries=self.config.max_count_of_retry)
+        url_list = self.interleave_urls(avito_urls, cian_urls)
+        ads_in_link = []
+        for _index, url in enumerate(url_list):
+            html_code = self.fetch_data(url=url, retries=self.config.max_count_of_retry)
 
-                if not html_code:
-                    logger.warning(
-                        f"Не удалось получить HTML для {url}, пробую заново через {self.config.pause_between_links} сек.")
-                    time.sleep(self.config.pause_between_links)
-                    continue
-
-                data_from_page = self.find_json_on_page(html_code=html_code)
-                try:
-                    catalog = data_from_page.get("data", {}).get("catalog") or {}
-                    ads_models = ItemsResponse(**catalog)
-                except ValidationError as err:
-                    logger.error(f"При валидации объявлений произошла ошибка: {err}")
-                    continue
-
-                ads = self._clean_null_ads(ads=ads_models.items)
-
-                if not ads:
-                    logger.info("Объявления закончились, заканчиваю работу с данной ссылкой")
-                    break
-
-                if self.tg_handler and not self.config.one_time_start:
-                    self._send_to_tg(ads=ads)
-
-                if ads:
-                    self.__save_viewed(ads=ads)
-
-                url = self.get_next_page_url(url=url)
-
-                logger.info(f"Пауза {self.config.pause_between_links} сек.")
+            if not html_code:
+                logger.warning(
+                    f"Не удалось получить HTML для {url}, пробую заново через {self.config.pause_between_links} сек.")
                 time.sleep(self.config.pause_between_links)
+                continue
 
-            if ads_in_link:
-                logger.info(f"Сохраняю {len(ads_in_link)} объявлений")
-                logger.warning('Объявления пока не сохраняются!')
+            if 'avito.ru' in url:
+                data_from_page = self.find_json_on_avito(html_code=html_code)
+                save_to_pretty_json(json_data=data_from_page, file_name="avito_clean_ru.json", path=ROOT_DIR)
+            elif 'cian.ru' in url:
+                data_from_page = self.find_json_on_cian(html_code=html_code)
             else:
-                logger.info("Сохранять нечего")
+                raise ValueError('Некорректный URL')
+
+
+
+            logger.info(f"Пауза {self.config.pause_between_links} сек.")
+            time.sleep(self.config.pause_between_links)
+
+        if ads_in_link:
+            logger.info(f"Сохраняю {len(ads_in_link)} объявлений")
+            logger.warning('Объявления пока не сохраняются!')
+        else:
+            logger.info("Сохранять нечего")
 
         logger.info(f"Хорошие запросы: {self.good_request_count}шт, плохие: {self.bad_request_count}шт")
 
         if self.config.one_time_start and self.tg_handler:
-            self.tg_handler.send_to_tg(msg="Парсинг Авито завершён. Все ссылки обработаны")
+            self.tg_handler.send_to_tg(msg="Парсинг и Циан завершён. Все ссылки обработаны")
             self.stop_event = True
 
     @staticmethod
-    def _clean_null_ads(ads: list[Item]) -> list[Item]:
-        return [ad for ad in ads if ad.id]
-
-    @staticmethod
-    def find_json_on_page(html_code, data_type: str = "mime") -> dict:
+    def find_json_on_avito(html_code, data_type: str = "mime") -> dict:
         """Распаршиваем полученный html. """
         soup = BeautifulSoup(html_code, "html.parser")
         try:
+            ads_dirty_data = {}
             for _script in soup.select('script'):
                 script_type = _script.get('type')
 
@@ -218,22 +223,103 @@ class AvitoParse:
                     parsed_data = json.loads(script_content)
 
                     if 'state' in parsed_data:
-                        return parsed_data['state']
-
+                        ads_dirty_data = parsed_data['state']
                     elif 'data' in parsed_data:
                         logger.info("data")
-                        return parsed_data['data']
-
+                        ads_dirty_data = parsed_data['data']
                     else:
-                        return parsed_data
+                        ads_dirty_data = parsed_data
+                    break
 
+            ads_dirty_data = ads_dirty_data.get("data", {}).get("catalog") or {}
+            ad_data = {}
+            ads_key = ''
+            for key in ['items', 'extraBlockItems']:
+                if ads_dirty_data.get(key):
+                    ads_key = key
+
+            for ad in ads_dirty_data[ads_key]:
+                ad_id = ad.get('id')
+                if not ad_id:
+                    continue
+
+                early_access = False
+                badges = ad['iva']['BadgeBarStep'][0].get('payload').get('badges')
+                if any(b.get("title") == "Может быстро уйти" for b in badges):
+                    early_access = True
+
+                area_data = ad.get('title').split(',')
+                geo = ad.get('geo')
+
+                ad_data[ad_id] = {
+                    'early_access': early_access,
+                    'area': area_data[1].strip('м²').strip(' ') if area_data else None,
+                    'address': f"{geo.get('geoReferences')[0].get('content')} {geo['formattedAddress']}",
+                    'subway': None,
+                    'cost': ad['priceDetailed']['value'],
+                    'link': f"https://www.avito.ru{ad['urlPath']}",
+                    'publication_time': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                }
+            return ad_data
         except Exception as err:
             logger.error(f"Ошибка при поиске информации на странице: {err}")
         return {}
 
+    @staticmethod
+    def find_json_on_cian(html_code, data_type: str = "mime") -> dict:
+        """Распаршиваем полученный html. """
+        soup = BeautifulSoup(html_code, "html.parser")
+        all_ads = soup.select('div article')
+        ads_data = {}
+        for ad in all_ads:
+            try:
+                general_section = ad.find_all('div', {'data-name': 'GeneralInfoSectionRowComponent'})
+                if not general_section:
+                    raise ValueError("Нужный селектор найден, но не совпал с ожидаемым количеством вложений!")
+
+                early_access = False
+                if len(general_section) == 6:
+                    cian_data = general_section[1].get_text() if len(general_section) == 6 else None
+                    early_access = True if "Ранний доступ" in cian_data else False
+
+                if general_section[0].select('div'):
+                    area_data = general_section[0].select_one('div').get_text(strip=True).split(',')
+                else:
+                    area_data = general_section[0].select_one('span').get_text(strip=True).split(',')
+                area = int(area_data[1].strip('м²'))
+
+                geo_data = general_section[1] if len(general_section) == 5 else general_section[2]
+                subway = geo_data.select_one('div[data-name="SpecialGeo"] a').get_text(strip=True)
+                address = ' '.join([i.get_text() for i in geo_data.select('div a[data-name]')])
+
+                cost_data = (general_section[2] if len(general_section) == 5 else general_section[3]).get_text()
+                cost = int(''.join(cost_data.split(' ₽')[0].split(' ')))
+
+                link = general_section[0].select_one('a').get('href')
+                ads_id = [int(i) for i in link.split('/') if i.isdigit()][0]
+
+                date_data = ad.select_one('div.x31de4314--cb3605--absolute').get_text()
+                if "вчера" in date_data:
+                    publication_time = f"{(datetime.now() - timedelta(days=1)).strftime('%d.%m.%y')} {date_data.split(' ')[1]}"
+                else:
+                    publication_time = f"{datetime.now().strftime('%d.%m.%y')} {date_data.split(' ')[1]}"
+
+                ads_data[ads_id] = {
+                    'early_access': early_access,
+                    'area': area,
+                    'address': address,
+                    'subway': subway,
+                    'cost': cost,
+                    'link': link,
+                    'publication_time': publication_time,
+                }
+            except Exception as err:
+                logger.error("Ошибка при попытке получить данные с блока объявления", err)
+                continue
+        return ads_data
 
     @staticmethod
-    def _add_promotion_to_ads(ads: list[Item]) -> list[Item]:
+    def _add_promotion_to_ads(ads: list) -> list:
         for ad in ads:
             ad.isPromotion = any(
                 v.get("title") == "Продвинуто"
@@ -242,16 +328,7 @@ class AvitoParse:
             )
         return ads
 
-    def _filter_by_seller(self, ads: list[Item]) -> list[Item]:
-        if not self.config.seller_black_list:
-            return ads
-        try:
-            return [ad for ad in ads if not ad.sellerId or ad.sellerId not in self.config.seller_black_list]
-        except Exception as err:
-            logger.debug(f"Ошибка при отсеивании объявления с продавцами из черного списка : {err}")
-            return ads
-
-    def _filter_by_recent_time(self, ads: list[Item]) -> list[Item]:
+    def _filter_by_recent_time(self, ads: list) -> list:
         if not self.config.max_age:
             return ads
         try:
@@ -261,7 +338,7 @@ class AvitoParse:
             logger.debug(f"Ошибка при отсеивании слишком старых объявлений: {err}")
             return ads
 
-    def _filter_by_reserve(self, ads: list[Item]) -> list[Item]:
+    def _filter_by_reserve(self, ads: list) -> list:
         if not self.config.ignore_reserv:
             return ads
         try:
@@ -270,7 +347,7 @@ class AvitoParse:
             logger.debug(f"Ошибка при отсеивании объявлений в резерве: {err}")
             return ads
 
-    def _filter_by_promotion(self, ads: list[Item]) -> list[Item]:
+    def _filter_by_promotion(self, ads: list) -> list:
         ads = self._add_promotion_to_ads(ads=ads)
         if not self.config.ignore_promotion:
             return ads
@@ -279,24 +356,6 @@ class AvitoParse:
         except Exception as err:
             logger.debug(f"Ошибка при отсеивании продвинутых объявлений: {err}")
             return ads
-
-    def parse_views(self, ads: list[Item]) -> list[Item]:
-        if not self.config.parse_views:
-            return ads
-
-        logger.info("Начинаю парсинг просмотров")
-
-        for ad in ads:
-            try:
-                html_code_full_page = self.fetch_data(url=f"https://www.avito.ru{ad.urlPath}")
-                ad.total_views, ad.today_views = self._extract_views(html=html_code_full_page)
-                delay = random.uniform(0.1, 0.9)
-                time.sleep(delay)
-            except Exception as err:
-                logger.warning(f"Ошибка при парсинге {ad.urlPath}: {err}")
-                continue
-
-        return ads
 
     def change_ip(self) -> bool:
         if not self.config.proxy_change_url:
@@ -322,11 +381,11 @@ class AvitoParse:
         return None
 
     @staticmethod
-    def _is_phrase_in_ads(ad: Item, phrases: list) -> bool:
+    def _is_phrase_in_ads(ad, phrases: list) -> bool:
         full_text_from_ad = (ad.title + ad.description).lower()
         return any(phrase.lower() in full_text_from_ad for phrase in phrases)
 
-    def is_viewed(self, ad: Item) -> bool:
+    def is_viewed(self, ad) -> bool:
         """Проверяет, есть ли объявление в БД, либо не обновлялось ли оно."""
         return self.db_handler.record_exists(record_id=ad.id, price=ad.priceDetailed.value)
 
@@ -336,14 +395,14 @@ class AvitoParse:
         published_time = datetime.utcfromtimestamp(timestamp_ms / 1000)
         return (now - published_time) <= timedelta(seconds=max_age_seconds)
 
-    def __save_data(self, ads: list[Item]) -> None:
+    def __save_data(self, ads: list) -> None:
         """Сохраняет результат в файл keyword*.xlsx и в БД"""
         try:
             self.xlsx_handler.append_data_from_page(ads=ads)
         except Exception as err:
             logger.info(f"При сохранении в Excel ошибка {err}")
 
-    def __save_viewed(self, ads: list[Item]) -> None:
+    def __save_viewed(self, ads: list) -> None:
         """Сохраняет просмотренные объявления"""
         try:
             self.db_handler.add_record_from_page(ads=ads)
@@ -368,6 +427,7 @@ class AvitoParse:
             logger.error(f"Не смог сформировать ссылку на следующую страницу для {url}. Ошибка: {err}")
 
 
+
 if __name__ == "__main__":
     try:
         config = load_config()
@@ -377,8 +437,9 @@ if __name__ == "__main__":
 
     while True:
         try:
-            parser = AvitoParse(config, AVITO_HEADERS)
+            parser = Parse(config, HEADERS)
             parser.parse()
+
             if config.one_time_start:
                 logger.info("Парсинг завершен т.к. включён one_time_start в настройках")
                 break

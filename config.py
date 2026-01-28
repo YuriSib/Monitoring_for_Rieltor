@@ -5,6 +5,14 @@ from typing import List, Optional
 from pathlib import Path
 
 
+# Жесткая привязка к корню:
+# .resolve() делает путь абсолютным, .parent берет папку, где лежит этот config.py
+BASE_DIR = Path(__file__).resolve().parent
+
+# Теперь определяем все важные пути от этого корня
+LOGS_DIR = BASE_DIR / "logs"
+DB_PATH = BASE_DIR / "app" / "storage"
+
 ROOT_DIR = Path(__file__).resolve().parent
 config_file = f"{ROOT_DIR}/config.toml"
 
@@ -39,7 +47,7 @@ class ParsingConfig:
     tg_chat_id: List[str]
 
     # params
-    count: int
+    page_count: int
     pause_general: int
     pause_between_links: int
     use_webdriver: bool

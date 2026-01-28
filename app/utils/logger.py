@@ -1,14 +1,15 @@
-import os
 from loguru import logger
 # from notifiers.logging import NotificationHandler
 from dotenv import load_dotenv
 from config import load_config
 from pathlib import Path
 
+from config import  LOGS_DIR
+
 config = load_config()
 
 current_dir = Path.cwd()
-path_to_logs = fr"app/logs"
+path_to_logs = LOGS_DIR
 
 
 logger.add(f'{path_to_logs}/log.log', rotation='100 MB', retention=5, level="DEBUG")

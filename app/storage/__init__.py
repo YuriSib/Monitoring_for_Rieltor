@@ -1,2 +1,2 @@
-from .sqlite import SQLiteDBHandler
+from .db_service import SQLiteDBHandler
 __all__ = ["SQLiteDBHandler"]

@@ -1,69 +1,129 @@
 import sqlite3
+from pathlib import Path
 
-from app.storage.models import Item
+from app.storage import sql_query
+from app.utils.logger import logger
+from typing import Dict, Any, List
+from config import DB_PATH
 
 
 class SQLiteDBHandler:
     """Работа с БД sqlite"""
-    _instance = None
+    def __init__(self, db_path: str = DB_PATH / "beer.db"):
+        self.db_path = Path(db_path)
+        self.conn: sqlite3.Connection | None = None
+        self._connect()
 
-    def __new__(cls, *args, **kwargs):
-        if not cls._instance:
-            cls._instance = super(SQLiteDBHandler, cls).__new__(cls)
-        return cls._instance
+    def _connect(self):
+        is_memory = str(self.db_path) == ":memory:"
+        db_exists = False if is_memory else self.db_path.exists()
 
-    def __init__(self, db_name="database.db"):
-        if not hasattr(self, "_initialized"):
-            self.db_name = db_name
-            self._create_table()
-            self._initialized = True
+        self.conn = sqlite3.connect(self.db_path)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA foreign_keys = ON;")
 
-    def _create_table(self):
-        """Создает таблицу viewed, если она не существует."""
-        with sqlite3.connect(self.db_name) as conn:
-            cursor = conn.cursor()
-            cursor.execute(
-                """
-                CREATE TABLE IF NOT EXISTS viewed (
-                    id INTEGER,
-                    price INTEGER
-                )
-                """
-            )
-            conn.commit()
+        if not db_exists:
+            self.__initialize()
 
-    def add_record(self, ad: Item):
-        """Добавляет новую запись в таблицу viewed."""
+    def __initialize(self):
+        with self.conn:
+            try:
+                self.conn.execute(sql_query.CREATE_ADS_TABLE)
+            except sqlite3.Error as e:
+                print("Ошибка при создании таблиц:", e)
 
-        with sqlite3.connect(self.db_name) as conn:
-            cursor = conn.cursor()
-            cursor.execute(
-                "INSERT INTO viewed (id, price) VALUES (?, ?)",
-                (ad.id, ad.priceDetailed.value),
-            )
-            conn.commit()
+    def add_to_obj(self, table_name: str, object_data: dict):
+        """
+            Универсальная функция добавления объекта в таблицу.
+            table_name: имя таблицы
+            object_data: словарь {поле: значение}
+        """
+        if not object_data:
+            raise ValueError("Нет данных для вставки")
 
-    def add_record_from_page(self, ads: list[Item]):
-        """Добавляет несколько записей в таблицу viewed."""
-        records = [(ad.id, ad.priceDetailed.value) for ad in ads]
+        columns = ", ".join(object_data.keys())
+        placeholders = ", ".join(["?"] * len(object_data))
+        values = tuple(object_data.values())
 
-        with sqlite3.connect(self.db_name) as conn:
-            cursor = conn.cursor()
-            cursor.executemany(
-                """
-                INSERT OR REPLACE INTO viewed (id, price)
-                VALUES (?, ?)
-                """,
-                records,
-            )
-            conn.commit()
+        query = f"INSERT INTO {table_name} ({columns}) VALUES ({placeholders})"
 
-    def record_exists(self, record_id, price):
-        """Проверяет, существует ли запись с заданными id и price."""
-        with sqlite3.connect(self.db_name) as conn:
-            cursor = conn.cursor()
-            cursor.execute(
-                "SELECT 1 FROM viewed WHERE id = ? AND price = ?",
-                (record_id, price),
-            )
-            return cursor.fetchone() is not None
+        with self.conn:
+            self.conn.execute("PRAGMA foreign_keys = ON;")
+            cursor = self.conn.cursor()
+            cursor.execute(query, values)
+            self.conn.commit()
+            logger.info(f'В модель {table_name} добавлен объект {object_data}')
+            return cursor.lastrowid
+
+    def upd_obj(self, table_name: str, values: Dict[str, Any], pk: Dict[str, Any]) -> int:
+        """
+        Универсальный UPDATE для SQLite
+
+        :param table_name: имя таблицы
+        :param values: {поле: новое_значение}
+        :param pk: {primary_key_field: value} (может быть составным)
+        :return: количество обновлённых строк
+        """
+
+        set_clause = ", ".join(f"{field} = ?" for field in values.keys())
+        where_clause = " AND ".join(f"{field} = ?" for field in pk.keys())
+
+        sql = sql_query.UPDATE(table_name=table_name, set_clause=set_clause, where_clause=where_clause)
+
+        params = list(values.values()) + list(pk.values())
+
+        cursor = self.conn.cursor()
+        cursor.execute(sql, params)
+        self.conn.commit()
+        logger.info(f'В модели {table_name} был обновлен объект {pk} {values}')
+        return cursor.rowcount
+
+    def get_to_obj(self, table_name: str, value, field: str = 'id'):
+        """
+            Универсальная функция получит объект из таблицы, по значению его поля.
+            table_name: имя таблицы
+            kwargs: словарь {поле: значение}
+        """
+        with self.conn:
+            self.conn.execute("PRAGMA foreign_keys = ON;")
+            cursor = self.conn.cursor()
+            cursor.execute(f"SELECT * FROM {table_name} WHERE {field} = ?", (value,))
+            self.conn.commit()
+            result = cursor.fetchone()
+            if result:
+                return dict(result)
+            return None
+
+    def get_all_obj(self, table_name: str, fields: tuple[str, ...]) -> List[Dict[str, Any]] | None:
+        """
+         Возвращает все записи из таблицы с указанными полями.
+
+         table_name: имя таблицы
+         fields: кортеж полей ('id', 'name', 'price')
+         """
+        columns = ", ".join(fields)
+        query = f"SELECT {columns} FROM {table_name}"
+
+        cursor = self.conn.cursor()
+        cursor.execute(query)
+
+        rows = cursor.fetchall()
+        if rows:
+            return [dict(row) for row in rows]
+        return None
+
+    def delete_from_obj(self, table_name: str, value, field: str = 'id'):
+        """
+        Универсальная функция удалит объект из таблицы по значению его поля.
+        Возвращает True, если объект был удален, и False, если объект не найден.
+        """
+        with self.conn:
+            self.conn.execute("PRAGMA foreign_keys = ON;")
+            cursor = self.conn.cursor()
+
+            cursor.execute(f"DELETE FROM {table_name} WHERE {field} = ?", (value,))
+            self.conn.commit()
+
+            if cursor.rowcount > 0:
+                return True
+            return False
