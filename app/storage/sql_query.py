@@ -2,7 +2,7 @@
 CREATE_ADS_TABLE = """
                 CREATE TABLE IF NOT EXISTS ads (
                     id INTEGER PRIMARY KEY,
-                    early_access BOOLEAN NOT NULL,
+                    early_access BOOLEAN,
                     area TEXT NOT NULL,
                     address TEXT NOT NULL,
                     subway TEXT,

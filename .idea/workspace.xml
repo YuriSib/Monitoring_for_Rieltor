@@ -4,20 +4,20 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="d50cb1cf-f67c-4aa8-afb0-2f234ecd01cc" name="Changes" comment="Revert &quot;Доделал функцию парсинга Циан Переделал функцию парсинга Авито под необходимый формат Импортировал из другого проекта универсаньный модуль работы с БД&quot;&#10;&#10;This reverts commit da2d4ee0">
-      <change afterPath="$PROJECT_DIR$/Dockerfile" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/app/scheduler.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docker-compose.yml" afterDir="false" />
+    <list default="true" id="d50cb1cf-f67c-4aa8-afb0-2f234ecd01cc" name="Changes" comment="Сделал основную бизнес-логику">
+      <change afterPath="$PROJECT_DIR$/app/utils/start_stop.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Dockerfile" beforeDir="false" afterPath="$PROJECT_DIR$/Dockerfile" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/app/AdsMonitoring.py" beforeDir="false" afterPath="$PROJECT_DIR$/app/AdsMonitoring.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/app/notifier/heandlers.py" beforeDir="false" afterPath="$PROJECT_DIR$/app/notifier/heandlers.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/app/notifier/keybords.py" beforeDir="false" afterPath="$PROJECT_DIR$/app/notifier/keybords.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/app/notifier/tg_sender.py" beforeDir="false" afterPath="$PROJECT_DIR$/app/notifier/tg_sender.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/app/parser/parser.py" beforeDir="false" afterPath="$PROJECT_DIR$/app/parser/parser.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/scheduler.py" beforeDir="false" afterPath="$PROJECT_DIR$/app/scheduler.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/app/storage/db_service.py" beforeDir="false" afterPath="$PROJECT_DIR$/app/storage/db_service.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/app/storage/sql_query.py" beforeDir="false" afterPath="$PROJECT_DIR$/app/storage/sql_query.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/app/utils/logger.py" beforeDir="false" afterPath="$PROJECT_DIR$/app/utils/logger.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/requirements.txt" beforeDir="false" afterPath="$PROJECT_DIR$/requirements.txt" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/utils/utilits.py" beforeDir="false" afterPath="$PROJECT_DIR$/app/utils/utilits.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/config.py" beforeDir="false" afterPath="$PROJECT_DIR$/config.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/docker-compose.yml" beforeDir="false" afterPath="$PROJECT_DIR$/docker-compose.yml" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -40,16 +40,16 @@
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
     <option name="RESET_MODE" value="MIXED" />
   </component>
-  <component name="GitHubPullRequestSearchHistory"><![CDATA[{
-  "history": [
+  <component name="GitHubPullRequestSearchHistory">{
+  &quot;history&quot;: [
     {
-      "assignee": "YuriSib"
+      &quot;assignee&quot;: &quot;YuriSib&quot;
     }
   ],
-  "lastFilter": {
-    "assignee": "YuriSib"
+  &quot;lastFilter&quot;: {
+    &quot;assignee&quot;: &quot;YuriSib&quot;
   }
-}]]></component>
+}</component>
   <component name="GithubPullRequestsUISettings">{
   &quot;selectedUrlAndAccountId&quot;: {
     &quot;url&quot;: &quot;https://github.com/YuriSib/Monitoring_for_Rieltor.git&quot;,
@@ -69,15 +69,16 @@
     "ModuleVcsDetector.initialDetectionPerformed": "true",
     "Python.AdsMonitoring.executor": "Run",
     "Python.config.executor": "Debug",
+    "Python.heandlers.executor": "Debug",
     "Python.parser.executor": "Debug",
     "Python.project_structure.executor": "Run",
-    "Python.tg_bot.executor": "Run",
+    "Python.tg_bot.executor": "Debug",
     "Python.tg_sender.executor": "Run",
     "RunOnceActivity.ShowReadmeOnStart": "true",
     "RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252": "true",
     "RunOnceActivity.git.unshallow": "true",
     "git-widget-placeholder": "2",
-    "last_opened_file_path": "/home/user/PycharmProjects/Monitoring_for_Rieltor"
+    "last_opened_file_path": "/home/user/PycharmProjects/Check_beer_remains"
   }
 }]]></component>
   <component name="RecentsManager">
@@ -115,7 +116,15 @@
       <option name="project" value="LOCAL" />
       <updated>1769419793453</updated>
     </task>
-    <option name="localTasksCounter" value="2" />
+    <task id="LOCAL-00002" summary="Сделал основную бизнес-логику">
+      <option name="closed" value="true" />
+      <created>1769674000221</created>
+      <option name="number" value="00002" />
+      <option name="presentableId" value="LOCAL-00002" />
+      <option name="project" value="LOCAL" />
+      <updated>1769674000221</updated>
+    </task>
+    <option name="localTasksCounter" value="3" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -131,50 +140,56 @@
   </component>
   <component name="VcsManagerConfiguration">
     <MESSAGE value="Переделываю готовое приложение для парсинга Авито под парсинг Авито и Циан. Настроил пока получение конфиг" />
-    <option name="LAST_COMMIT_MESSAGE" value="Переделываю готовое приложение для парсинга Авито под парсинг Авито и Циан. Настроил пока получение конфиг" />
+    <MESSAGE value="Сделал основную бизнес-логику" />
+    <option name="LAST_COMMIT_MESSAGE" value="Сделал основную бизнес-логику" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>
       <breakpoints>
         <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
           <url>file://$PROJECT_DIR$/app/parser/parser.py</url>
-          <line>249</line>
-          <option name="timeStamp" value="157" />
-        </line-breakpoint>
-        <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
-          <url>file://$PROJECT_DIR$/app/parser/parser.py</url>
-          <line>245</line>
-          <option name="timeStamp" value="173" />
-        </line-breakpoint>
-        <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
-          <url>file://$PROJECT_DIR$/app/parser/parser.py</url>
-          <line>244</line>
-          <option name="timeStamp" value="175" />
-        </line-breakpoint>
-        <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
-          <url>file://$PROJECT_DIR$/app/parser/parser.py</url>
-          <line>66</line>
+          <line>68</line>
           <option name="timeStamp" value="224" />
         </line-breakpoint>
         <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
           <url>file://$PROJECT_DIR$/app/parser/parser.py</url>
-          <line>67</line>
+          <line>69</line>
           <option name="timeStamp" value="225" />
         </line-breakpoint>
         <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
           <url>file://$PROJECT_DIR$/app/parser/parser.py</url>
-          <line>69</line>
+          <line>71</line>
           <option name="timeStamp" value="226" />
         </line-breakpoint>
         <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
           <url>file://$PROJECT_DIR$/app/parser/parser.py</url>
-          <line>70</line>
+          <line>72</line>
           <option name="timeStamp" value="227" />
         </line-breakpoint>
         <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
           <url>file://$PROJECT_DIR$/app/notifier/tg_sender.py</url>
-          <line>31</line>
+          <line>39</line>
           <option name="timeStamp" value="232" />
+        </line-breakpoint>
+        <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
+          <url>file://$PROJECT_DIR$/app/notifier/tg_sender.py</url>
+          <line>34</line>
+          <option name="timeStamp" value="244" />
+        </line-breakpoint>
+        <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
+          <url>file://$PROJECT_DIR$/app/notifier/tg_sender.py</url>
+          <line>33</line>
+          <option name="timeStamp" value="245" />
+        </line-breakpoint>
+        <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
+          <url>file://$PROJECT_DIR$/app/notifier/tg_sender.py</url>
+          <line>28</line>
+          <option name="timeStamp" value="246" />
+        </line-breakpoint>
+        <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
+          <url>file://$PROJECT_DIR$/app/notifier/tg_sender.py</url>
+          <line>29</line>
+          <option name="timeStamp" value="247" />
         </line-breakpoint>
       </breakpoints>
       <default-breakpoints>

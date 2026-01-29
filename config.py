@@ -44,7 +44,8 @@ class ParsingConfig:
 
 #     telegram
     tg_token: str
-    tg_chat_id: List[str]
+    tg_chat_id: List[int]
+    admin_list: List[int]
 
     # params
     page_count: int

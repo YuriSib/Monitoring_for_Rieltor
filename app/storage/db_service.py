@@ -52,7 +52,6 @@ class SQLiteDBHandler:
             cursor = self.conn.cursor()
             cursor.execute(query, values)
             self.conn.commit()
-            logger.info(f'В модель {table_name} добавлен объект {object_data}')
             return cursor.lastrowid
 
     def upd_obj(self, table_name: str, values: Dict[str, Any], pk: Dict[str, Any]) -> int:

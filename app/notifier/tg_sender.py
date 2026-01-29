@@ -11,15 +11,23 @@ class SendAdToTg:
         self.max_retries = max_retries
         self.retry_delay = retry_delay
 
+    @staticmethod
+    def escape_md(text: str) -> str:
+        if not isinstance(text, str):
+            text = str(text)
+        text = text.replace("\n", " ")
+        escape_chars = r"_*[]()~`>#+-=|{}.!"
+        return "".join(f"\\{c}" if c in escape_chars else c for c in text)
 
     def __send_to_tg(self, msg: str, chat_id: str | int):
         """Отправляем сообщение прямым запросом к TG API"""
         payload = {
             "chat_id": chat_id,
-            "text": msg,
+            "text": self.escape_md(msg),
             "parse_mode": "MarkdownV2",
         }
-        return requests.post(f"https://api.telegram.org/bot{self.bot_token}/sendMessage", json=payload)
+        res = requests.post(f"https://api.telegram.org/bot{self.bot_token}/sendMessage", json=payload).text
+        return res
 
 
     def send_to_tg(self, msg: str):

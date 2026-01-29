@@ -1,28 +1,28 @@
 services:
-  bot:
+  monitoring:
     build: .
-    container_name: beer_bot
+    container_name: realty_monitoring
     command: python app/notifier/tg_bot.py
     restart: unless-stopped
     volumes:
       - ./logs:/app/logs
-      - ./config_2.toml:/app/config_2.toml
-      - ./app/storage/beer.db:/app/storage/beer.db
+      - ./config.toml:/app/config.toml
+      - ./app/storage/ads.db:/app/storage/ads.db
       - ./app:/app/app
       - ./config.py:/app/config.py
     env_file:
       - .env
 
-  scheduler:
-    build: .
-    container_name: beer_scheduler
-    command: python app/scheduler.py
-    restart: unless-stopped
-    volumes:
-      - ./logs:/logs
-      - ./config_2.toml:/app/config_2.toml
-      - ./app/storage/beer.db:/app/storage/beer.db
-      - ./app:/app/app
-      - ./config.py:/app/config.py
-    env_file:
-      - .env
+#  scheduler:
+#    build: .
+#    container_name: beer_scheduler
+#    command: python app/scheduler.py
+#    restart: unless-stopped
+#    volumes:
+#      - ./logs:/logs
+#      - ./config.toml:/app/config.toml
+#      - ./app/storage/ads.db:/app/storage/ads.db
+#      - ./app:/app/app
+#      - ./config.py:/app/config.py
+#    env_file:
+#      - .env

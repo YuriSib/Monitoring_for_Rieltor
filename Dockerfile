@@ -17,7 +17,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Код приложения
 COPY app ./app
-COPY config_2.toml .
+COPY config.toml .
 COPY config.py .
 
 # Папка логов
