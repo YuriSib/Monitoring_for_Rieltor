@@ -1,6 +1,6 @@
 import requests
 
-from loguru import logger
+from config import load_config
 
 
 class SendAdToTg:
@@ -25,3 +25,8 @@ class SendAdToTg:
     def send_to_tg(self, msg: str):
         for chat_id in self.chat_id:
             self.__send_to_tg(chat_id=chat_id, msg=msg)
+
+
+if __name__ == "__main__":
+    TG = SendAdToTg('7223100415:AAEZj3VJ9SbGU7eOeRy42AXHrv00sDixYeU', ["674796107",])
+    TG.send_to_tg('hi')

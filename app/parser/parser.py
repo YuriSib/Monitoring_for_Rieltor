@@ -130,20 +130,22 @@ class Parse:
                 logger.debug(f"Попытка {attempt}: {response.status_code}")
 
                 if response.status_code >= 500:
-                    raise requests.RequestsError(f"Ошибка сервера: {response.status_code}")
+                    logger.critical(f"Ошибка сервера: {response.status_code}")
+                    return None
                 if response.status_code in [302, 403, 429]:
                     self.bad_request_count += 1
                     self.session = requests.Session()
                     if attempt >= 3:
                         self.cookies = self.get_cookies()
                     self.change_ip()
-                    raise requests.RequestsError(f"Слишком много запросов: {response.status_code}")
+                    logger.critical(f"Слишком много запросов: {response.status_code}")
+                    return None
 
                 self.save_cookies()
                 self.good_request_count += 1
                 return response.text
             except requests.RequestsError as e:
-                logger.debug(f"Попытка {attempt} закончилась неуспешно: {e}")
+                logger.critical(f"Попытка {attempt} закончилась неуспешно: {e}")
                 if attempt < retries:
                     sleep_time = backoff_factor * attempt
                     logger.debug(f"Повтор через {sleep_time} секунд...")
@@ -163,23 +165,22 @@ class Parse:
 
         return url_list
 
-    def parse(self, url) -> Dict[str, Any] | None:
+    def parse(self, url) -> Dict[int, Any] | None:
         html_code = self.fetch_data(url=url, retries=self.config.max_count_of_retry)
 
         if not html_code:
             logger.warning(
                 f"Не удалось получить HTML для {url}, пробую заново через {self.config.pause_between_links} сек.")
-            time.sleep(self.config.pause_between_links)
             return None
 
         if 'avito.ru' in url:
             data_from_page = self.find_json_on_avito(html_code=html_code)
-            save_to_pretty_json(json_data=data_from_page, file_name="avito_clean_ru.json", path=ROOT_DIR)
+            save_to_pretty_json(json_data=data_from_page, file_name="avito_clean.json", path=ROOT_DIR)
             return data_from_page
 
         elif 'cian.ru' in url:
             data_from_page = self.find_json_on_cian(html_code=html_code)
-            save_to_pretty_json(json_data=data_from_page, file_name="cian_clean_ru.json", path=ROOT_DIR)
+            save_to_pretty_json(json_data=data_from_page, file_name="cian_clean.json", path=ROOT_DIR)
             return data_from_page
 
         else:
@@ -208,6 +209,7 @@ class Parse:
                     break
 
             ads_dirty_data = ads_dirty_data.get("data", {}).get("catalog") or {}
+            save_to_pretty_json(json_data=ads_dirty_data, file_name="avito_dirty.json", path=ROOT_DIR)
             ad_data = {}
             ads_key = ''
             for key in ['items', 'extraBlockItems']:
@@ -220,23 +222,29 @@ class Parse:
                     continue
 
                 early_access = False
-                badges = ad['iva']['BadgeBarStep'][0].get('payload').get('badges')
-                if any(b.get("title") == "Может быстро уйти" for b in badges):
-                    early_access = True
+                badges = ad['iva'].get('BadgeBarStep')
+                if badges:
+                    badges = badges[0].get('payload').get('badges')
+                    if any(b.get("title") == "Может быстро уйти" for b in badges):
+                        early_access = True
 
                 area_data = ad.get('title').split(',')
                 geo = ad.get('geo')
 
-                ad_data[ad_id] = {
-                    'early_access': early_access,
-                    'area': area_data[1].strip('м²').strip(' ') if area_data else None,
-                    'address': f"{geo.get('geoReferences')[0].get('content')} {geo['formattedAddress']}",
-                    'subway': None,
-                    'cost': ad['priceDetailed']['value'],
-                    'link': f"https://www.avito.ru{ad['urlPath']}",
-                    'publication_time': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-                    'site': "Avito"
-                }
+                try:
+                    ad_data[ad_id] = {
+                        'early_access': early_access,
+                        'area': int(area_data[1].strip('м²').strip(' ')) if area_data else None,
+                        'address': f"{geo.get('geoReferences')[0].get('content')} {geo['formattedAddress']}",
+                        'subway': None,
+                        'cost': ad['priceDetailed']['value'],
+                        'link': f"https://www.avito.ru{ad['urlPath']}",
+                        'publication_time': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                        'site': "Avito"
+                    }
+                except Exception as e:
+                    logger.error(f"Ошибка: {e} \nbadges - {badges}, \nbadges - {early_access}")
+                    continue
             return ad_data
         except Exception as err:
             logger.error(f"Ошибка при поиске информации на странице: {err}")

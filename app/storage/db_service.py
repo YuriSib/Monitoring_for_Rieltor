@@ -9,7 +9,7 @@ from config import DB_PATH
 
 class SQLiteDBHandler:
     """Работа с БД sqlite"""
-    def __init__(self, db_path: str = DB_PATH / "beer.db"):
+    def __init__(self, db_path: str = DB_PATH / "ads.db"):
         self.db_path = Path(db_path)
         self.conn: sqlite3.Connection | None = None
         self._connect()

@@ -4,7 +4,7 @@ from dotenv import load_dotenv
 from config import load_config
 from pathlib import Path
 
-from config import  LOGS_DIR
+from config import LOGS_DIR
 
 config = load_config()
 

@@ -5,10 +5,10 @@ CREATE_ADS_TABLE = """
                     early_access BOOLEAN NOT NULL,
                     area TEXT NOT NULL,
                     address TEXT NOT NULL,
-                    subway TEXT NOT NULL,
+                    subway TEXT,
                     cost INTEGER NOT NULL,
                     link TEXT NOT NULL,
-                    publication_time DATETIME NOT NOT NULL,
+                    publication_time DATETIME NOT NULL,
                     site TEXT NOT NULL
                 );
                 """
